@@ -5,41 +5,47 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MovieApi.Dtos;
 using MovieApi.Models;
+using MovieCatalog.Core.DomainContracts;
 
 namespace MovieApi.Controllers
 {
+    using Movie = global::MovieApi.Models.Movie;
     [Route("api/[controller]")]
     [ApiController]
     public class MoviesController : ControllerBase
     {
         private readonly MovieContext _context;
-
-        public MoviesController(MovieContext context)
+        private readonly IUnitOfWork _unitOfWork;
+        public MoviesController(MovieContext context, IUnitOfWork unitOfWork)
         {
             _context = context;
+             _unitOfWork = unitOfWork;
         }
 
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<MovieDto>>> GetMovies()
-        {
-            var movies = await _context.Movies
-                .Select(movie => new MovieDto
-                {
-                    Id = movie.ID,
-                    Title = movie.Title,
-                    Year = movie.Year,
-                    Genre = movie.Genre,
-                    Duration = movie.Duration
-                })
-                .ToListAsync();
+       
+       
+       [HttpGet]
+       public async Task<ActionResult<IEnumerable<MovieDto>>> GetMovies()
+      {
+    var movies = await _unitOfWork.Movies.GetAllAsync();
 
-            return movies;
-        }
+    var movieDtos = movies.Select(movie => new MovieDto
+    {
+        Id = movie.ID,
+        Title = movie.Title,
+        Year = movie.Year,
+        Genre = movie.Genre,
+        Duration = movie.Duration
+    }).ToList();
+
+    return movieDtos;
+}
 
         [HttpGet("{id}")]
         public async Task<ActionResult<Movie>> GetMovie(int id)
         {
-            var movie = await _context.Movies.FindAsync(id);
+           var movie = await _unitOfWork.Movies.GetByIdAsync(id);
+
 
             if (movie == null)
             {
@@ -50,70 +56,48 @@ namespace MovieApi.Controllers
         }
 
         [HttpGet("{id}/details")]
-        public async Task<ActionResult<MovieDetailDto>> GetMovieDetails(int id)
+public async Task<ActionResult<MovieDetailDto>> GetMovieDetails(int id)
+{
+    var details = await _unitOfWork.Movies.GetDetailsAsync(id);
+
+    if (details == null)
+    {
+        return NotFound();
+    }
+
+    return details;
+}
+[HttpPut("{id}")]
+public async Task<IActionResult> PutMovie(int id, MovieUpdateDto input)
+{
+    var movie = await _unitOfWork.Movies.GetByIdAsync(id);
+
+    if (movie == null)
+    {
+        return NotFound();
+    }
+
+    movie.Title = input.Title;
+    movie.Year = input.Year;
+    movie.Genre = input.Genre;
+    movie.Duration = input.Duration;
+
+    try
+    {
+        await _unitOfWork.CompleteAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        if (!await _unitOfWork.Movies.ExistsAsync(id))
         {
-            var details = await _context.Movies
-                .Where(movie => movie.ID == id)
-                .Select(movie => new MovieDetailDto
-                {
-                    Id = movie.ID,
-                    Title = movie.Title,
-                    Year = movie.Year,
-                    Genre = movie.Genre,
-                    Duration = movie.Duration,
-                    Details = movie.Details,
-                    Reviews = movie.Reviews.Select(review => new ReviewDto
-                    {
-                        Id = review.ID,
-                        ReviewerName = review.ReviewerName,
-                        Comment = review.Comment,
-                        Rating = review.Rating
-                    }).ToList(),
-                    Actors = movie.MovieActors.Select(link => new MovieActorDto
-                    {
-                        Id = link.ActorId,
-                        Name = link.Actor.Name,
-                        BirthYear = link.Actor.BirthYear,
-                        Role = link.Role
-                    }).ToList()
-                })
-                .FirstOrDefaultAsync();
-
-            if (details == null)
-            {
-                return NotFound();
-            }
-
-            return details;
+            return NotFound();
         }
 
-        [HttpPut("{id}")]
-        public async Task<IActionResult> PutMovie(int id, MovieUpdateDto input)
-        {
-            var movie = await _context.Movies.FindAsync(id);
+        throw;
+    }
 
-            if (movie == null)
-            {
-                return NotFound();
-            }
-
-            movie.Title = input.Title;
-            movie.Year = input.Year;
-            movie.Genre = input.Genre;
-            movie.Duration = input.Duration;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException) when (!MovieExists(id))
-            {
-                return NotFound();
-            }
-
-            return NoContent();
-        }
-
+    return NoContent();
+}
         [HttpPost]
         public async Task<ActionResult<MovieDto>> PostMovie(MovieCreateDto input)
         {
@@ -125,8 +109,8 @@ namespace MovieApi.Controllers
                 Duration = input.Duration
             };
 
-            _context.Movies.Add(movie);
-            await _context.SaveChangesAsync();
+           _unitOfWork.Movies.Add(movie);
+            await _unitOfWork.CompleteAsync();
 
             var result = new MovieDto
             {
@@ -208,24 +192,19 @@ namespace MovieApi.Controllers
         }
 
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteMovie(int id)
-        {
-            var movie = await _context.Movies.FindAsync(id);
+public async Task<IActionResult> DeleteMovie(int id)
+{
+    var movie = await _unitOfWork.Movies.GetByIdAsync(id);
 
-            if (movie == null)
-            {
-                return NotFound();
-            }
+    if (movie == null)
+    {
+        return NotFound();
+    }
 
-            _context.Movies.Remove(movie);
-            await _context.SaveChangesAsync();
+    _unitOfWork.Movies.Remove(movie);
+    await _unitOfWork.CompleteAsync();
 
-            return NoContent();
-        }
-
-        private bool MovieExists(int id)
-        {
-            return _context.Movies.Any(movie => movie.ID == id);
-        }
+    return NoContent();
+}
     }
 }

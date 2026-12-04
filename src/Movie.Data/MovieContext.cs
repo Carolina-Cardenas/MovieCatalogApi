@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using MovieApi.Models;
 
+
 namespace MovieApi
 {
+    using Movie = global::MovieApi.Models.Movie;
     public class MovieContext : DbContext
     {
         public MovieContext(DbContextOptions<MovieContext> options)

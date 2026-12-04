@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Movie.Core/Movie.Core.csproj" />
+    <Project Path="src/Movie.Data/Movie.Data.csproj" />
     <Project Path="src/MovieApi/MovieApi.csproj" />
   </Folder>
 </Solution>
