@@ -3,6 +3,7 @@ using MovieApi;
 using MovieApi.Dtos;
 using MovieCatalog.Core.DomainContracts;
 using MovieEntity = global::MovieApi.Models.Movie;
+using MovieApi.Models;
 
 namespace MovieCatalog.Data.Repositories;
 
@@ -69,5 +70,21 @@ public sealed class MovieRepository : IMovieRepository
     public Task<bool> ExistsAsync(int id)
 {
     return _context.Movies.AnyAsync(movie => movie.ID == id);
+}
+public Task<MovieEntity?> GetWithActorsAsync(int movieId)
+{
+    return _context.Movies
+        .Include(movie => movie.Actors)
+        .FirstOrDefaultAsync(movie => movie.ID == movieId);
+}
+
+public async Task<MovieActor?> GetActorLinkAsync(int movieId, int actorId)
+{
+    return await _context.Set<MovieActor>().FindAsync(actorId, movieId);
+}
+
+public void AddActorLink(MovieActor link)
+{
+    _context.Set<MovieActor>().Add(link);
 }
 }

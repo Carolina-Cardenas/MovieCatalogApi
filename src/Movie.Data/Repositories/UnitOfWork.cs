@@ -11,9 +11,13 @@ public sealed class UnitOfWork : IUnitOfWork
     {
         _context = context;
         Movies = new MovieRepository(context);
+        Actors = new ActorRepository(context);
+        Reviews = new ReviewRepository(context);
     }
 
     public IMovieRepository Movies { get; }
+    public IActorRepository Actors { get; }
+    public IReviewRepository Reviews { get; }
 
     public async Task CompleteAsync()
     {

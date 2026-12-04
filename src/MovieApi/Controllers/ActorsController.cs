@@ -1,95 +1,81 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using MovieApi.Dtos;
 using MovieApi.Models;
+using MovieCatalog.Core.DomainContracts;
 
-namespace MovieApi.Controllers
+namespace MovieApi.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+public class ActorsController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class ActorsController : ControllerBase
+    private readonly IUnitOfWork _unitOfWork;
+
+    public ActorsController(IUnitOfWork unitOfWork)
     {
-        private readonly MovieContext _context;
+        _unitOfWork = unitOfWork;
+    }
 
-        public ActorsController(MovieContext context)
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<ActorDto>>> GetActors()
+    {
+        var actors = await _unitOfWork.Actors.GetAllAsync();
+        return actors.Select(ToDto).ToList();
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<ActorDto>> GetActor(int id)
+    {
+        var actor = await _unitOfWork.Actors.GetByIdAsync(id);
+
+        if (actor == null)
         {
-            _context = context;
+            return NotFound();
         }
 
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<ActorDto>>> GetActors()
-        {
-            var actors = await _context.Actors
-                .Select(actor => new ActorDto
-                {
-                    Id = actor.ID,
-                    Name = actor.Name,
-                    BirthYear = actor.BirthYear
-                })
-                .ToListAsync();
+        return ToDto(actor);
+    }
 
-            return actors;
+    [HttpPost]
+    public async Task<ActionResult<ActorDto>> PostActor(ActorCreateDto input)
+    {
+        var actor = new Actor
+        {
+            Name = input.Name,
+            BirthYear = input.BirthYear
+        };
+
+        _unitOfWork.Actors.Add(actor);
+        await _unitOfWork.CompleteAsync();
+
+        var result = ToDto(actor);
+        return CreatedAtAction(nameof(GetActor), new { id = result.Id }, result);
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> PutActor(int id, ActorUpdateDto input)
+    {
+        var actor = await _unitOfWork.Actors.GetByIdAsync(id);
+
+        if (actor == null)
+        {
+            return NotFound();
         }
 
-        [HttpGet("{id}")]
-public async Task<ActionResult<ActorDto>> GetActor(int id)
-{
-    var actor = await _context.Actors
-        .Where(actor => actor.ID == id)
-        .Select(actor => new ActorDto
+        actor.Name = input.Name;
+        actor.BirthYear = input.BirthYear;
+
+        await _unitOfWork.CompleteAsync();
+        return NoContent();
+    }
+
+    private static ActorDto ToDto(Actor actor)
+    {
+        return new ActorDto
         {
             Id = actor.ID,
             Name = actor.Name,
             BirthYear = actor.BirthYear
-        })
-        .FirstOrDefaultAsync();
-
-    if (actor == null)
-    {
-        return NotFound();
-    }
-
-    return actor;
-}
-[HttpPost]
-public async Task<ActionResult<ActorDto>> PostActor(ActorCreateDto input)
-{
-    var actor = new Actor
-    {
-        Name = input.Name,
-        BirthYear = input.BirthYear
-    };
-
-    _context.Actors.Add(actor);
-    await _context.SaveChangesAsync();
-
-    var result = new ActorDto
-    {
-        Id = actor.ID,
-        Name = actor.Name,
-        BirthYear = actor.BirthYear
-    };
-
-    return CreatedAtAction(nameof(GetActor), new { id = result.Id }, result);
-}
-[HttpPut("{id}")]
-public async Task<IActionResult> PutActor(int id, ActorUpdateDto input)
-{
-    var actor = await _context.Actors.FindAsync(id);
-
-    if (actor == null)
-    {
-        return NotFound();
-    }
-
-    actor.Name = input.Name;
-    actor.BirthYear = input.BirthYear;
-
-    await _context.SaveChangesAsync();
-
-    return NoContent();
-}
-
-        
+        };
     }
 }

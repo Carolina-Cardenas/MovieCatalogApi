@@ -1,86 +1,80 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using MovieApi.Dtos;
 using MovieApi.Models;
+using MovieCatalog.Core.DomainContracts;
 
-namespace MovieApi.Controllers
+namespace MovieApi.Controllers;
+
+[ApiController]
+[Route("api")]
+public class ReviewsController : ControllerBase
 {
-    [ApiController]
-    [Route("api")]
-    public class ReviewsController : ControllerBase
+    private readonly IUnitOfWork _unitOfWork;
+
+    public ReviewsController(IUnitOfWork unitOfWork)
     {
-        private readonly MovieContext _context;
+        _unitOfWork = unitOfWork;
+    }
 
-        public ReviewsController(MovieContext context)
+    [HttpGet("movies/{movieId}/reviews")]
+    public async Task<ActionResult<List<ReviewDto>>> GetMovieReviews(int movieId)
+    {
+        if (!await _unitOfWork.Movies.ExistsAsync(movieId))
         {
-            _context = context;
+            return NotFound();
         }
 
-        [HttpGet("movies/{movieId}/reviews")]
-        public async Task<ActionResult<List<ReviewDto>>> GetMovieReviews(int movieId)
-        {
-            if (!await _context.Movies.AnyAsync(movie => movie.ID == movieId))
-            {
-                return NotFound();
-            }
+        var reviews = await _unitOfWork.Reviews.GetByMovieIdAsync(movieId);
+        return reviews.Select(ToDto).ToList();
+    }
 
-            return await _context.Reviews
-                .Where(review => review.MovieId == movieId)
-                .Select(review => new ReviewDto
-                {
-                    Id = review.ID,
-                    ReviewerName = review.ReviewerName,
-                    Comment = review.Comment,
-                    Rating = review.Rating
-                })
-                .ToListAsync();
+    [HttpPost("movies/{movieId}/reviews")]
+    public async Task<ActionResult<ReviewDto>> PostMovieReview(
+        int movieId, ReviewCreateDto input)
+    {
+        if (!await _unitOfWork.Movies.ExistsAsync(movieId))
+        {
+            return NotFound();
         }
 
-        [HttpPost("movies/{movieId}/reviews")]
-        public async Task<ActionResult<ReviewDto>> PostMovieReview(
-            int movieId, ReviewCreateDto input)
+        var review = new Review
         {
-            if (!await _context.Movies.AnyAsync(movie => movie.ID == movieId))
-            {
-                return NotFound();
-            }
+            MovieId = movieId,
+            ReviewerName = input.ReviewerName,
+            Comment = input.Comment,
+            Rating = input.Rating
+        };
 
-            var review = new Review
-            {
-                MovieId = movieId,
-                ReviewerName = input.ReviewerName,
-                Comment = input.Comment,
-                Rating = input.Rating
-            };
+        _unitOfWork.Reviews.Add(review);
+        await _unitOfWork.CompleteAsync();
 
-            _context.Reviews.Add(review);
-            await _context.SaveChangesAsync();
+        return StatusCode(201, ToDto(review));
+    }
 
-            var result = new ReviewDto
-            {
-                Id = review.ID,
-                ReviewerName = review.ReviewerName,
-                Comment = review.Comment,
-                Rating = review.Rating
-            };
+    [HttpDelete("reviews/{id}")]
+    public async Task<IActionResult> DeleteReview(int id)
+    {
+        var review = await _unitOfWork.Reviews.GetByIdAsync(id);
 
-            return StatusCode(201, result);
+        if (review == null)
+        {
+            return NotFound();
         }
 
-        [HttpDelete("reviews/{id}")]
-        public async Task<IActionResult> DeleteReview(int id)
+        _unitOfWork.Reviews.Remove(review);
+        await _unitOfWork.CompleteAsync();
+
+        return NoContent();
+    }
+
+    private static ReviewDto ToDto(Review review)
+    {
+        return new ReviewDto
         {
-            var review = await _context.Reviews.FindAsync(id);
-
-            if (review == null)
-            {
-                return NotFound();
-            }
-
-            _context.Reviews.Remove(review);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
+            Id = review.ID,
+            ReviewerName = review.ReviewerName,
+            Comment = review.Comment,
+            Rating = review.Rating
+        };
     }
 }
