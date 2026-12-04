@@ -17,9 +17,13 @@ builder.Services.AddScoped<IMovieService, MovieService>();
 builder.Services.AddScoped<IServiceManager, ServiceManager>();
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IActorService, ActorService>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddApplicationPart(typeof(MovieApi.Controllers.ActorsController).Assembly);
 builder.Services.AddOpenApi();
+
 
 var app = builder.Build();
 

@@ -2,6 +2,7 @@ using MovieApi.Dtos;
 using MovieCatalog.Core.DomainContracts;
 using MovieCatalog.ServiceContracts;
 using MovieEntity = global::MovieApi.Models.Movie;
+using MovieApi.Models;
 
 namespace MovieCatalog.Services;
 
@@ -124,5 +125,39 @@ public async Task<bool> AddActorAsync(int movieId, int actorId)
     await _unitOfWork.CompleteAsync();
 
     return true;
+}
+public async Task<MovieActorRoleResult> SaveActorRoleAsync(
+    int movieId, MovieActorCreateDto input)
+{
+    if (!await _unitOfWork.Movies.ExistsAsync(movieId))
+    {
+        return MovieActorRoleResult.MovieNotFound;
+    }
+
+    if (!await _unitOfWork.Actors.ExistsAsync(input.ActorId))
+    {
+        return MovieActorRoleResult.ActorNotFound;
+    }
+
+    var link = await _unitOfWork.Movies.GetActorLinkAsync(movieId, input.ActorId);
+    var role = input.Role.Trim();
+
+    if (link == null)
+    {
+        _unitOfWork.Movies.AddActorLink(new MovieActor
+        {
+            MovieId = movieId,
+            ActorId = input.ActorId,
+            Role = role
+        });
+
+        await _unitOfWork.CompleteAsync();
+        return MovieActorRoleResult.Created;
+    }
+
+    link.Role = role;
+    await _unitOfWork.CompleteAsync();
+
+    return MovieActorRoleResult.Updated;
 }
 }

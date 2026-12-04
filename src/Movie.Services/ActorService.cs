@@ -1,43 +1,32 @@
-using Microsoft.AspNetCore.Mvc;
 using MovieApi.Dtos;
 using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
+using MovieCatalog.ServiceContracts;
 
-namespace MovieApi.Controllers;
+namespace MovieCatalog.Services;
 
-[Route("api/[controller]")]
-[ApiController]
-public class ActorsController : ControllerBase
+public sealed class ActorService : IActorService
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public ActorsController(IUnitOfWork unitOfWork)
+    public ActorService(IUnitOfWork unitOfWork)
     {
         _unitOfWork = unitOfWork;
     }
 
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<ActorDto>>> GetActors()
+    public async Task<List<ActorDto>> GetAllAsync()
     {
         var actors = await _unitOfWork.Actors.GetAllAsync();
         return actors.Select(ToDto).ToList();
     }
 
-    [HttpGet("{id}")]
-    public async Task<ActionResult<ActorDto>> GetActor(int id)
+    public async Task<ActorDto?> GetByIdAsync(int id)
     {
         var actor = await _unitOfWork.Actors.GetByIdAsync(id);
-
-        if (actor == null)
-        {
-            return NotFound();
-        }
-
-        return ToDto(actor);
+        return actor == null ? null : ToDto(actor);
     }
 
-    [HttpPost]
-    public async Task<ActionResult<ActorDto>> PostActor(ActorCreateDto input)
+    public async Task<ActorDto> CreateAsync(ActorCreateDto input)
     {
         var actor = new Actor
         {
@@ -48,25 +37,23 @@ public class ActorsController : ControllerBase
         _unitOfWork.Actors.Add(actor);
         await _unitOfWork.CompleteAsync();
 
-        var result = ToDto(actor);
-        return CreatedAtAction(nameof(GetActor), new { id = result.Id }, result);
+        return ToDto(actor);
     }
 
-    [HttpPut("{id}")]
-    public async Task<IActionResult> PutActor(int id, ActorUpdateDto input)
+    public async Task<bool> UpdateAsync(int id, ActorUpdateDto input)
     {
         var actor = await _unitOfWork.Actors.GetByIdAsync(id);
 
         if (actor == null)
         {
-            return NotFound();
+            return false;
         }
 
         actor.Name = input.Name;
         actor.BirthYear = input.BirthYear;
 
         await _unitOfWork.CompleteAsync();
-        return NoContent();
+        return true;
     }
 
     private static ActorDto ToDto(Actor actor)

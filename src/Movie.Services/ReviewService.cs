@@ -1,40 +1,35 @@
-using Microsoft.AspNetCore.Mvc;
 using MovieApi.Dtos;
 using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
+using MovieCatalog.ServiceContracts;
 
-namespace MovieApi.Controllers;
+namespace MovieCatalog.Services;
 
-[ApiController]
-[Route("api")]
-public class ReviewsController : ControllerBase
+public sealed class ReviewService : IReviewService
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public ReviewsController(IUnitOfWork unitOfWork)
+    public ReviewService(IUnitOfWork unitOfWork)
     {
         _unitOfWork = unitOfWork;
     }
 
-    [HttpGet("movies/{movieId}/reviews")]
-    public async Task<ActionResult<List<ReviewDto>>> GetMovieReviews(int movieId)
+    public async Task<List<ReviewDto>?> GetByMovieIdAsync(int movieId)
     {
         if (!await _unitOfWork.Movies.ExistsAsync(movieId))
         {
-            return NotFound();
+            return null;
         }
 
         var reviews = await _unitOfWork.Reviews.GetByMovieIdAsync(movieId);
         return reviews.Select(ToDto).ToList();
     }
 
-    [HttpPost("movies/{movieId}/reviews")]
-    public async Task<ActionResult<ReviewDto>> PostMovieReview(
-        int movieId, ReviewCreateDto input)
+    public async Task<ReviewDto?> CreateAsync(int movieId, ReviewCreateDto input)
     {
         if (!await _unitOfWork.Movies.ExistsAsync(movieId))
         {
-            return NotFound();
+            return null;
         }
 
         var review = new Review
@@ -48,23 +43,22 @@ public class ReviewsController : ControllerBase
         _unitOfWork.Reviews.Add(review);
         await _unitOfWork.CompleteAsync();
 
-        return StatusCode(201, ToDto(review));
+        return ToDto(review);
     }
 
-    [HttpDelete("reviews/{id}")]
-    public async Task<IActionResult> DeleteReview(int id)
+    public async Task<bool> DeleteAsync(int id)
     {
         var review = await _unitOfWork.Reviews.GetByIdAsync(id);
 
         if (review == null)
         {
-            return NotFound();
+            return false;
         }
 
         _unitOfWork.Reviews.Remove(review);
         await _unitOfWork.CompleteAsync();
 
-        return NoContent();
+        return true;
     }
 
     private static ReviewDto ToDto(Review review)
