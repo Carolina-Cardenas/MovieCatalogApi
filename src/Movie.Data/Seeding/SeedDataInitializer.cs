@@ -16,11 +16,14 @@ namespace MovieCatalog.Data.Seeding
                 return;
             }
 
+            var scienceFiction = context.Genres.Single(
+             genre => genre.Name == "Science fiction");
+
             var movie = new Movie
             {
                 Title = "Inception",
                 Year = 2010,
-                Genre = "Science fiction",
+                GenreId = scienceFiction.ID,
                 Duration = 148,
                 Details = new MovieDetails
                 {

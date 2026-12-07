@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MovieApi;
 using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
+using MovieCatalog.Core.Pagination;
 
 namespace MovieCatalog.Data.Repositories;
 
@@ -14,13 +15,30 @@ public sealed class ReviewRepository : IReviewRepository
         _context = context;
     }
 
-    public Task<List<Review>> GetByMovieIdAsync(int movieId)
+    public async Task<PagedResult<Review>> GetPageByMovieIdAsync(
+    int movieId, int page, int pageSize)
+{
+    var query = _context.Reviews
+        .AsNoTracking()
+        .Where(review => review.MovieId == movieId);
+
+    var totalCount = await query.CountAsync();
+    var offset = ((long)page - 1) * pageSize;
+
+    if (offset >= totalCount)
     {
-        return _context.Reviews
-            .AsNoTracking()
-            .Where(review => review.MovieId == movieId)
-            .ToListAsync();
+        return new PagedResult<Review>(
+            Array.Empty<Review>(), page, pageSize, totalCount);
     }
+
+    var reviews = await query
+        .OrderBy(review => review.ID)
+        .Skip((int)offset)
+        .Take(pageSize)
+        .ToListAsync();
+
+    return new PagedResult<Review>(reviews, page, pageSize, totalCount);
+}
 
     public async Task<Review?> GetByIdAsync(int id)
     {
@@ -36,4 +54,9 @@ public sealed class ReviewRepository : IReviewRepository
     {
         _context.Reviews.Remove(review);
     }
+
+    public Task<int> CountByMovieIdAsync(int movieId)
+{
+    return _context.Reviews.CountAsync(review => review.MovieId == movieId);
+}
 }

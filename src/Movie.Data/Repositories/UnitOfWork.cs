@@ -2,6 +2,7 @@ using MovieApi;
 using MovieCatalog.Core.DomainContracts;
 using Microsoft.EntityFrameworkCore;
 using MovieCatalog.Core.Exceptions;
+using Npgsql;
 
 namespace MovieCatalog.Data.Repositories;
 
@@ -21,7 +22,7 @@ public sealed class UnitOfWork : IUnitOfWork
     public IActorRepository Actors { get; }
     public IReviewRepository Reviews { get; }
 
-    public async Task CompleteAsync()
+   public async Task CompleteAsync()
 {
     try
     {
@@ -31,5 +32,11 @@ public sealed class UnitOfWork : IUnitOfWork
     {
         throw new SaveConflictException(exception);
     }
-}
-}
+    catch (DbUpdateException exception)
+        when (exception.InnerException is PostgresException postgres
+              && postgres.SqlState == PostgresErrorCodes.UniqueViolation
+              && postgres.ConstraintName == "UX_Movies_Title")
+    {
+        throw new DuplicateMovieTitleException(exception);
+    }
+}}

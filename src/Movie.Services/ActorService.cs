@@ -2,6 +2,7 @@ using MovieApi.Dtos;
 using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
 using MovieCatalog.ServiceContracts;
+using MovieCatalog.Core.Pagination;
 
 namespace MovieCatalog.Services;
 
@@ -14,11 +15,14 @@ public sealed class ActorService : IActorService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<List<ActorDto>> GetAllAsync()
-    {
-        var actors = await _unitOfWork.Actors.GetAllAsync();
-        return actors.Select(ToDto).ToList();
-    }
+    public async Task<PagedResult<ActorDto>> GetPageAsync(int page, int pageSize)
+{
+    var result = await _unitOfWork.Actors.GetPageAsync(page, pageSize);
+    var items = result.Items.Select(ToDto).ToList();
+
+    return new PagedResult<ActorDto>(
+        items, result.Page, result.PageSize, result.TotalCount);
+}
 
     public async Task<ActorDto?> GetByIdAsync(int id)
     {

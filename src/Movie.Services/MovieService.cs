@@ -1,8 +1,10 @@
 using MovieApi.Dtos;
+using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
+using MovieCatalog.Core.Exceptions;
+using MovieCatalog.Core.Pagination;
 using MovieCatalog.ServiceContracts;
 using MovieEntity = global::MovieApi.Models.Movie;
-using MovieApi.Models;
 
 namespace MovieCatalog.Services;
 
@@ -15,11 +17,11 @@ public sealed class MovieService : IMovieService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<List<MovieDto>> GetAllAsync()
+    public async Task<PagedResult<MovieDto>> GetPageAsync(int page, int pageSize)
     {
-        var movies = await _unitOfWork.Movies.GetAllAsync();
+        var result = await _unitOfWork.Movies.GetPageAsync(page, pageSize);
 
-        return movies.Select(movie => new MovieDto
+        var items = result.Items.Select(movie => new MovieDto
         {
             Id = movie.ID,
             Title = movie.Title,
@@ -27,6 +29,9 @@ public sealed class MovieService : IMovieService
             Genre = movie.Genre,
             Duration = movie.Duration
         }).ToList();
+
+        return new PagedResult<MovieDto>(
+            items, result.Page, result.PageSize, result.TotalCount);
     }
 
     public Task<MovieEntity?> GetByIdAsync(int id)
@@ -39,13 +44,20 @@ public sealed class MovieService : IMovieService
         return _unitOfWork.Movies.GetDetailsAsync(id);
     }
 
-    public async Task<MovieDto> CreateAsync(MovieCreateDto input)
+    public async Task<MovieDto?> CreateAsync(MovieCreateDto input)
     {
+        var genre = await _unitOfWork.Movies.GetGenreByIdAsync(input.GenreId);
+
+        if (genre == null)
+        {
+            return null;
+        }
+
         var movie = new MovieEntity
         {
             Title = input.Title,
             Year = input.Year,
-            Genre = input.Genre,
+            GenreId = genre.ID,
             Duration = input.Duration
         };
 
@@ -57,107 +69,184 @@ public sealed class MovieService : IMovieService
             Id = movie.ID,
             Title = movie.Title,
             Year = movie.Year,
-            Genre = movie.Genre,
+            Genre = genre.Name,
             Duration = movie.Duration
         };
     }
 
     public async Task<bool> DeleteAsync(int id)
-{
-    var movie = await _unitOfWork.Movies.GetByIdAsync(id);
-
-    if (movie == null)
     {
-        return false;
-    }
+        var movie = await _unitOfWork.Movies.GetByIdAsync(id);
 
-    _unitOfWork.Movies.Remove(movie);
-    await _unitOfWork.CompleteAsync();
+        if (movie == null)
+        {
+            return false;
+        }
 
-    return true;
-}
-public async Task<bool> UpdateAsync(int id, MovieUpdateDto input)
-{
-    var movie = await _unitOfWork.Movies.GetByIdAsync(id);
+        _unitOfWork.Movies.Remove(movie);
+        await _unitOfWork.CompleteAsync();
 
-    if (movie == null)
-    {
-        return false;
-    }
-
-    movie.Title = input.Title;
-    movie.Year = input.Year;
-    movie.Genre = input.Genre;
-    movie.Duration = input.Duration;
-
-    await _unitOfWork.CompleteAsync();
-
-    return true;
-}
-
-public Task<bool> ExistsAsync(int id)
-{
-    return _unitOfWork.Movies.ExistsAsync(id);
-}
-
-public async Task<bool> AddActorAsync(int movieId, int actorId)
-{
-    var movie = await _unitOfWork.Movies.GetWithActorsAsync(movieId);
-
-    if (movie == null)
-    {
-        return false;
-    }
-
-    var actor = await _unitOfWork.Actors.GetByIdAsync(actorId);
-
-    if (actor == null)
-    {
-        return false;
-    }
-
-    if (movie.Actors.Any(existingActor => existingActor.ID == actorId))
-    {
         return true;
     }
 
-    movie.Actors.Add(actor);
-    await _unitOfWork.CompleteAsync();
-
-    return true;
-}
-public async Task<MovieActorRoleResult> SaveActorRoleAsync(
-    int movieId, MovieActorCreateDto input)
-{
-    if (!await _unitOfWork.Movies.ExistsAsync(movieId))
+    public async Task<MovieUpdateResult> UpdateAsync(int id, MovieUpdateDto input)
     {
-        return MovieActorRoleResult.MovieNotFound;
-    }
+        var movie = await _unitOfWork.Movies.GetForPatchAsync(id);
 
-    if (!await _unitOfWork.Actors.ExistsAsync(input.ActorId))
-    {
-        return MovieActorRoleResult.ActorNotFound;
-    }
-
-    var link = await _unitOfWork.Movies.GetActorLinkAsync(movieId, input.ActorId);
-    var role = input.Role.Trim();
-
-    if (link == null)
-    {
-        _unitOfWork.Movies.AddActorLink(new MovieActor
+        if (movie == null)
         {
-            MovieId = movieId,
-            ActorId = input.ActorId,
-            Role = role
-        });
+            return MovieUpdateResult.MovieNotFound;
+        }
+
+        var genre = await _unitOfWork.Movies.GetGenreByIdAsync(input.GenreId);
+
+        if (genre == null)
+        {
+            return MovieUpdateResult.InvalidGenre;
+        }
+
+        if (genre.Name == "Documentary")
+        {
+            if (movie.Details is { } details && details.budget > 1_000_000m)
+            {
+                return MovieUpdateResult.DocumentaryBudgetLimitExceeded;
+            }
+
+            if (movie.Actors.Count > 10)
+            {
+                return MovieUpdateResult.DocumentaryActorLimitExceeded;
+            }
+        }
+
+        movie.Title = input.Title;
+        movie.Year = input.Year;
+        movie.GenreId = genre.ID;
+        movie.Duration = input.Duration;
 
         await _unitOfWork.CompleteAsync();
-        return MovieActorRoleResult.Created;
+
+        return MovieUpdateResult.Updated;
     }
 
-    link.Role = role;
-    await _unitOfWork.CompleteAsync();
+    public async Task<MoviePatchResult> PatchAsync(int id, MoviePatchDto changes)
+    {
+        var movie = await _unitOfWork.Movies.GetForPatchAsync(id);
 
-    return MovieActorRoleResult.Updated;
-}
+        if (movie == null)
+        {
+            return MoviePatchResult.MovieNotFound;
+        }
+
+        var details = movie.Details;
+
+        if (changes.Details.Budget is decimal budget)
+        {
+            if (details == null)
+            {
+                return MoviePatchResult.DetailsNotFound;
+            }
+
+            if (budget < 0)
+            {
+                return MoviePatchResult.NegativeBudget;
+            }
+
+            if (movie.GenreInfo?.Name == "Documentary" && budget > 1_000_000m)
+            {
+                return MoviePatchResult.DocumentaryBudgetLimitExceeded;
+            }
+
+            details.budget = budget;
+        }
+
+        if (changes.Title is string title)
+        {
+            movie.Title = title;
+        }
+
+        await _unitOfWork.CompleteAsync();
+
+        return MoviePatchResult.Updated;
+    }
+
+    public Task<bool> ExistsAsync(int id)
+    {
+        return _unitOfWork.Movies.ExistsAsync(id);
+    }
+
+    public async Task<bool> AddActorAsync(int movieId, int actorId)
+    {
+        var movie = await _unitOfWork.Movies.GetWithActorsAsync(movieId);
+
+        if (movie == null)
+        {
+            return false;
+        }
+
+        var actor = await _unitOfWork.Actors.GetByIdAsync(actorId);
+
+        if (actor == null)
+        {
+            return false;
+        }
+
+        if (movie.Actors.Any(existingActor => existingActor.ID == actorId))
+        {
+            return true;
+        }
+
+        EnsureDocumentaryCanAddActor(movie);
+
+        movie.Actors.Add(actor);
+        await _unitOfWork.CompleteAsync();
+
+        return true;
+    }
+
+    public async Task<MovieActorRoleResult> SaveActorRoleAsync(
+        int movieId, MovieActorCreateDto input)
+    {
+        var movie = await _unitOfWork.Movies.GetWithActorsAsync(movieId);
+
+        if (movie == null)
+        {
+            return MovieActorRoleResult.MovieNotFound;
+        }
+
+        if (!await _unitOfWork.Actors.ExistsAsync(input.ActorId))
+        {
+            return MovieActorRoleResult.ActorNotFound;
+        }
+
+        var link = await _unitOfWork.Movies.GetActorLinkAsync(movieId, input.ActorId);
+        var role = input.Role.Trim();
+
+        if (link == null)
+        {
+            EnsureDocumentaryCanAddActor(movie);
+
+            _unitOfWork.Movies.AddActorLink(new MovieActor
+            {
+                MovieId = movieId,
+                ActorId = input.ActorId,
+                Role = role
+            });
+
+            await _unitOfWork.CompleteAsync();
+            return MovieActorRoleResult.Created;
+        }
+
+        link.Role = role;
+        await _unitOfWork.CompleteAsync();
+
+        return MovieActorRoleResult.Updated;
+    }
+
+    private static void EnsureDocumentaryCanAddActor(MovieEntity movie)
+    {
+        if (movie.GenreInfo?.Name == "Documentary" && movie.Actors.Count >= 10)
+        {
+            throw new DocumentaryActorLimitException();
+        }
+    }
 }

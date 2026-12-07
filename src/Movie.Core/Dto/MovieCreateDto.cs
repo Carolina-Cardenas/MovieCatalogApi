@@ -9,8 +9,7 @@ namespace MovieApi.Dtos
 
         public int Year { get; set; }
 
-        [Required]
-        public string Genre { get; set; } = string.Empty;
+        public int GenreId { get; set; }
 
         [Range(1, int.MaxValue)]
         public int Duration { get; set; }

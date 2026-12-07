@@ -41,6 +41,23 @@ namespace MovieApi.Migrations
                     b.ToTable("Actors");
                 });
 
+            modelBuilder.Entity("MovieApi.Models.Genre", b =>
+                {
+                    b.Property<int>("ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("ID"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ID");
+
+                    b.ToTable("Genres");
+                });
+
             modelBuilder.Entity("MovieApi.Models.Movie", b =>
                 {
                     b.Property<int>("ID")
@@ -52,9 +69,8 @@ namespace MovieApi.Migrations
                     b.Property<int>("Duration")
                         .HasColumnType("integer");
 
-                    b.Property<string>("Genre")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Property<int>("GenreId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -64,6 +80,12 @@ namespace MovieApi.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("ID");
+
+                    b.HasIndex("GenreId");
+
+                    b.HasIndex("Title")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Movies_Title");
 
                     b.ToTable("Movies");
                 });
@@ -113,7 +135,10 @@ namespace MovieApi.Migrations
                     b.HasIndex("MovieId")
                         .IsUnique();
 
-                    b.ToTable("MovieDetails");
+                    b.ToTable("MovieDetails", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MovieDetails_BudgetNonNegative", "\"budget\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("MovieApi.Models.Review", b =>
@@ -143,6 +168,17 @@ namespace MovieApi.Migrations
                     b.HasIndex("MovieId");
 
                     b.ToTable("Reviews");
+                });
+
+            modelBuilder.Entity("MovieApi.Models.Movie", b =>
+                {
+                    b.HasOne("MovieApi.Models.Genre", "GenreInfo")
+                        .WithMany()
+                        .HasForeignKey("GenreId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("GenreInfo");
                 });
 
             modelBuilder.Entity("MovieApi.Models.MovieActor", b =>

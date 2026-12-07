@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MovieApi;
 using MovieApi.Models;
 using MovieCatalog.Core.DomainContracts;
+using MovieCatalog.Core.Pagination;
 
 namespace MovieCatalog.Data.Repositories;
 
@@ -14,10 +15,27 @@ public sealed class ActorRepository : IActorRepository
         _context = context;
     }
 
-    public Task<List<Actor>> GetAllAsync()
+    public async Task<PagedResult<Actor>> GetPageAsync(int page, int pageSize)
+{
+    var query = _context.Actors.AsNoTracking();
+    var totalCount = await query.CountAsync();
+    var offset = ((long)page - 1) * pageSize;
+
+    if (offset >= totalCount)
+    
     {
-        return _context.Actors.AsNoTracking().ToListAsync();
+        return new PagedResult<Actor>(
+            Array.Empty<Actor>(), page, pageSize, totalCount);
     }
+
+    var actors = await query
+        .OrderBy(actor => actor.ID)
+        .Skip((int)offset)
+        .Take(pageSize)
+        .ToListAsync();
+
+    return new PagedResult<Actor>(actors, page, pageSize, totalCount);
+}
 
     public async Task<Actor?> GetByIdAsync(int id)
     {
