@@ -5,6 +5,7 @@ using MovieCatalog.Core.DomainContracts;
 using MovieCatalog.Data.Repositories;
 using MovieCatalog.ServiceContracts;
 using MovieCatalog.Services;
+using Asp.Versioning;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,14 @@ builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddControllers()
     .AddApplicationPart(typeof(MovieApi.Controllers.ActorsController).Assembly);
 builder.Services.AddOpenApi();
+
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ApiVersionReader = new UrlSegmentApiVersionReader();
+})
+.AddMvc();
 
 
 var app = builder.Build();

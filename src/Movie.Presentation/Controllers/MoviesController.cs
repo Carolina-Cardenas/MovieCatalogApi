@@ -36,6 +36,7 @@ public class MoviesController : ControllerBase
 }
 
     [HttpGet("{id}")]
+    [HttpGet("~/api/v{version:apiVersion}/movies/{id}", Order = 1)]
     public async Task<ActionResult<MovieEntity>> GetMovie(int id)
     {
         var movie = await _services.Movies.GetByIdAsync(id);
