@@ -23,7 +23,16 @@ builder.Services.AddScoped<IReviewService, ReviewService>();
 
 builder.Services.AddControllers()
     .AddApplicationPart(typeof(MovieApi.Controllers.ActorsController).Assembly);
-builder.Services.AddOpenApi();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new() { Title = "Movie API", Version = "v1" });
+    options.SwaggerDoc("v2", new() { Title = "Movie API", Version = "v2" });
+
+    // Controllers live in Movie.Presentation and DTOs in Movie.Core,
+    // so load the XML file of every Movie project.
+    foreach (var xml in Directory.GetFiles(AppContext.BaseDirectory, "Movie*.xml"))
+        options.IncludeXmlComments(xml);
+});
 
 builder.Services.AddApiVersioning(options =>
 {
@@ -31,14 +40,24 @@ builder.Services.AddApiVersioning(options =>
     options.AssumeDefaultVersionWhenUnspecified = true;
     options.ApiVersionReader = new UrlSegmentApiVersionReader();
 })
-.AddMvc();
+.AddMvc()
+.AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
 
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Movie API v1");
+        options.SwaggerEndpoint("/swagger/v2/swagger.json", "Movie API v2");
+    });
 }
 
 app.UseHttpsRedirection();
