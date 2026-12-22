@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc;
 using MovieApi.Dtos;
 using MovieCatalog.Core.Exceptions;
@@ -16,10 +17,12 @@ namespace MovieApi.Controllers;
 public class MoviesController : ControllerBase
 {
     private readonly IServiceManager _services;
+    private readonly ILogger<MoviesController> _logger;
 
-    public MoviesController(IServiceManager services)
+    public MoviesController(IServiceManager services, ILogger<MoviesController> logger)
     {
         _services = services;
+        _logger = logger;
     }
 
     /// <summary>
@@ -33,8 +36,11 @@ public class MoviesController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10)
     {
+        _logger.LogDebug("Getting movies, page {Page}, page size {PageSize}", page, pageSize);
+
         if (page < 1 || pageSize < 1)
         {
+            _logger.LogWarning("Invalid pagination: page {Page}, page size {PageSize}", page, pageSize);
             return Problem(
                 statusCode: 400,
                 title: "Invalid pagination",
@@ -56,10 +62,13 @@ public class MoviesController : ControllerBase
     [HttpGet("~/api/v{version:apiVersion}/movies/{id}", Order = 1)]
     public async Task<ActionResult<MovieEntity>> GetMovie(int id)
     {
+        _logger.LogDebug("Getting movie with ID {MovieId}", id);
+
         var movie = await _services.Movies.GetByIdAsync(id);
 
         if (movie == null)
         {
+            _logger.LogWarning("Movie {MovieId} was not found", id);
             return NotFound();
         }
 
@@ -74,10 +83,13 @@ public class MoviesController : ControllerBase
     [HttpGet("{id}/details")]
     public async Task<ActionResult<MovieDetailDto>> GetMovieDetails(int id)
     {
+        _logger.LogDebug("Getting details for movie {MovieId}", id);
+
         var details = await _services.Movies.GetDetailsAsync(id);
 
         if (details == null)
         {
+            _logger.LogWarning("Details for movie {MovieId} were not found", id);
             return NotFound();
         }
 
@@ -93,6 +105,8 @@ public class MoviesController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> PutMovie(int id, MovieUpdateDto input)
     {
+        _logger.LogDebug("Updating movie {MovieId}", id);
+
         try
         {
             var result = await _services.Movies.UpdateAsync(id, input);
@@ -133,6 +147,7 @@ public class MoviesController : ControllerBase
         }
         catch (DuplicateMovieTitleException)
         {
+            _logger.LogWarning("Rejected: a movie with this title already exists");
             return Problem(
                 statusCode: 409,
                 title: "Duplicate movie title",
@@ -155,6 +170,8 @@ public class MoviesController : ControllerBase
         int id,
         [FromBody] JsonPatchDocument<MoviePatchDto> patch)
     {
+        _logger.LogDebug("Patching movie {MovieId}", id);
+
         if (patch.Operations.Count == 0 ||
             patch.Operations.Any(operation =>
                 operation.op != "replace" ||
@@ -224,6 +241,7 @@ public class MoviesController : ControllerBase
         }
         catch (DuplicateMovieTitleException)
         {
+            _logger.LogWarning("Rejected: a movie with this title already exists");
             return Problem(
                 statusCode: 409,
                 title: "Duplicate movie title",
@@ -240,6 +258,8 @@ public class MoviesController : ControllerBase
     public async Task<ActionResult<MovieDto>> PostMovie(
         MovieCreateDto input)
     {
+        _logger.LogDebug("Creating a new movie");
+
         try
         {
             var result = await _services.Movies.CreateAsync(input);
@@ -259,6 +279,7 @@ public class MoviesController : ControllerBase
         }
         catch (DuplicateMovieTitleException)
         {
+            _logger.LogWarning("Rejected: a movie with this title already exists");
             return Problem(
                 statusCode: 409,
                 title: "Duplicate movie title",
@@ -277,6 +298,8 @@ public class MoviesController : ControllerBase
         int movieId,
         int actorId)
     {
+        _logger.LogDebug("Adding actor {ActorId} to movie {MovieId}", actorId, movieId);
+
         try
         {
             var assigned = await _services.Movies.AddActorAsync(
@@ -315,6 +338,8 @@ public class MoviesController : ControllerBase
         int movieId,
         MovieActorCreateDto input)
     {
+        _logger.LogDebug("Saving actor role for movie {MovieId}", movieId);
+
         try
         {
             var result = await _services.Movies.SaveActorRoleAsync(
@@ -360,10 +385,13 @@ public class MoviesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteMovie(int id)
     {
+        _logger.LogDebug("Deleting movie {MovieId}", id);
+
         var deleted = await _services.Movies.DeleteAsync(id);
 
         if (!deleted)
         {
+            _logger.LogWarning("Cannot delete: movie {MovieId} was not found", id);
             return NotFound();
         }
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc;
 using MovieApi.Dtos;
 using MovieCatalog.ServiceContracts;
@@ -11,10 +12,12 @@ namespace MovieApi.Controllers;
    public class ActorsController : ControllerBase
 {
     private readonly IServiceManager _services;
+    private readonly ILogger<ActorsController> _logger;
 
-    public ActorsController(IServiceManager services)
+    public ActorsController(IServiceManager services, ILogger<ActorsController> logger)
     {
         _services = services;
+        _logger = logger;
     }
 
     /// <summary>Retrieves a paginated list of actors.</summary>
@@ -30,8 +33,11 @@ public async Task<ActionResult<PagedResult<ActorDto>>> GetActors(
     [FromQuery] int page = 1,
     [FromQuery] int pageSize = 10)
 {
+    _logger.LogDebug("Getting actors, page {Page}, page size {PageSize}", page, pageSize);
+
     if (page < 1 || pageSize < 1)
     {
+        _logger.LogWarning("Invalid pagination: page {Page}, page size {PageSize}", page, pageSize);
         return Problem(statusCode: 400, title: "Invalid pagination", detail: "Page and pageSize must be greater than zero.");
     }
 
@@ -51,10 +57,13 @@ public async Task<ActionResult<PagedResult<ActorDto>>> GetActors(
     [HttpGet("{id}")]
     public async Task<ActionResult<ActorDto>> GetActor(int id)
     {
+        _logger.LogDebug("Getting actor with ID {ActorId}", id);
+
         var actor = await _services.Actors.GetByIdAsync(id);
 
         if (actor == null)
         {
+            _logger.LogWarning("Actor {ActorId} was not found", id);
             return NotFound();
         }
 
@@ -71,7 +80,11 @@ public async Task<ActionResult<PagedResult<ActorDto>>> GetActors(
     [HttpPost]
     public async Task<ActionResult<ActorDto>> PostActor(ActorCreateDto input)
     {
+        _logger.LogDebug("Creating a new actor");
+
         var actor = await _services.Actors.CreateAsync(input);
+
+        _logger.LogInformation("Actor {ActorId} was created", actor.Id);
         return CreatedAtAction(nameof(GetActor), new { id = actor.Id }, actor);
     }
 
@@ -88,13 +101,17 @@ public async Task<ActionResult<PagedResult<ActorDto>>> GetActors(
     [HttpPut("{id}")]
     public async Task<IActionResult> PutActor(int id, ActorUpdateDto input)
     {
+        _logger.LogDebug("Updating actor with ID {ActorId}", id);
+
         var updated = await _services.Actors.UpdateAsync(id, input);
 
         if (!updated)
         {
+            _logger.LogWarning("Cannot update: actor {ActorId} was not found", id);
             return NotFound();
         }
 
+        _logger.LogInformation("Actor {ActorId} was updated", id);
         return NoContent();
     }
 }

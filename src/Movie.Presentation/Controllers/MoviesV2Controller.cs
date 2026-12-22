@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using MovieCatalog.ServiceContracts;
@@ -11,10 +12,12 @@ namespace MovieApi.Controllers;
 public class MoviesV2Controller : ControllerBase
 {
     private readonly IServiceManager _services;
+    private readonly ILogger<MoviesV2Controller> _logger;
 
-    public MoviesV2Controller(IServiceManager services)
+    public MoviesV2Controller(IServiceManager services, ILogger<MoviesV2Controller> logger)
     {
         _services = services;
+        _logger = logger;
     }
 
     /// <summary>Gets a movie by ID (version 2).</summary>
@@ -28,10 +31,13 @@ public class MoviesV2Controller : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetMovie(int id)
     {
+        _logger.LogDebug("Getting movie {MovieId} (version 2)", id);
+
         var movie = await _services.Movies.GetByIdAsync(id);
 
         if (movie == null)
         {
+            _logger.LogWarning("Movie {MovieId} was not found", id);
             return NotFound();
         }
 

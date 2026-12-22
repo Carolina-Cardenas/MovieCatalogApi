@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc;
 using MovieApi.Dtos;
 using MovieCatalog.ServiceContracts;
@@ -11,10 +12,12 @@ namespace MovieApi.Controllers;
 public class ReviewsController : ControllerBase
 {
     private readonly IServiceManager _services;
+    private readonly ILogger<ReviewsController> _logger;
 
-    public ReviewsController(IServiceManager services)
+    public ReviewsController(IServiceManager services, ILogger<ReviewsController> logger)
     {
         _services = services;
+        _logger = logger;
     }
 
    /// <summary>Retrieves a paginated list of reviews for a movie.</summary>
@@ -34,8 +37,11 @@ public async Task<ActionResult<PagedResult<ReviewDto>>> GetMovieReviews(
     [FromQuery] int page = 1,
     [FromQuery] int pageSize = 10)
 {
+    _logger.LogDebug("Getting reviews for movie {MovieId}, page {Page}, page size {PageSize}", movieId, page, pageSize);
+
     if (page < 1 || pageSize < 1)
     {
+        _logger.LogWarning("Invalid pagination: page {Page}, page size {PageSize}", page, pageSize);
         return Problem(statusCode: 400, title: "Invalid pagination", detail: "Page and pageSize must be greater than zero.");
     }
 
@@ -46,6 +52,7 @@ public async Task<ActionResult<PagedResult<ReviewDto>>> GetMovieReviews(
 
     if (result == null)
     {
+        _logger.LogWarning("Movie {MovieId} was not found", movieId);
         return NotFound();
     }
 
@@ -69,6 +76,8 @@ public async Task<ActionResult<PagedResult<ReviewDto>>> GetMovieReviews(
 public async Task<ActionResult<ReviewDto>> PostMovieReview(
     int movieId, ReviewCreateDto input)
 {
+    _logger.LogDebug("Adding a review to movie {MovieId}", movieId);
+
     var result = await _services.Reviews.CreateAsync(movieId, input);
 
     return result.Status switch
@@ -93,10 +102,13 @@ public async Task<ActionResult<ReviewDto>> PostMovieReview(
     [HttpDelete("reviews/{id}")]
     public async Task<IActionResult> DeleteReview(int id)
     {
+        _logger.LogDebug("Deleting review {ReviewId}", id);
+
         var deleted = await _services.Reviews.DeleteAsync(id);
 
         if (!deleted)
         {
+            _logger.LogWarning("Cannot delete: review {ReviewId} was not found", id);
             return NotFound();
         }
 
